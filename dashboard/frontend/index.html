@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Factory IOT Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-primary:    #050a0f;
+      --bg-secondary:  #080e16;
+      --bg-panel:      #0a1520;
+      --bg-card:       #0d1c2b;
+      --border:        #1a3a5c;
+      --border-glow:   #0a6ebd;
+      --text-primary:  #c8e6ff;
+      --text-muted:    #4a7a9b;
+      --text-dim:      #2a4a6b;
+      --accent:        #00d4ff;
+      --accent2:       #0080ff;
+      --green:         #00ff88;
+      --yellow:        #ffcc00;
+      --red:           #ff3355;
+      --orange:        #ff7700;
+      --tile-off:      #0d1c2b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* scanline overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,212,255,0.015) 2px,
+        rgba(0,212,255,0.015) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 28px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(8px);
+    }
+    .logo {
+      font-family: 'Orbitron', monospace;
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--accent);
+      letter-spacing: 3px;
+      text-shadow: 0 0 20px rgba(0,212,255,0.6);
+    }
+    .logo span { color: var(--text-muted); font-weight: 400; font-size: 13px; }
+    .header-status {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .clock {
+      font-family: 'Share Tech Mono', monospace;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* ── Layout ── */
+    .main-layout {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      grid-template-rows: auto auto;
+      gap: 16px;
+      padding: 16px 24px;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+
+    /* ── Panel base ── */
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    .panel-badge {
+      margin-left: auto;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ── Sensor Grid ── */
+    .sensor-grid-panel { grid-column: 1; }
+    [data-testid="sensor-grid"] {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+      padding: 14px;
+    }
+    .sensor-tile {
+      aspect-ratio: 1;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--tile-off);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.2s, border-color 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+    .sensor-tile:hover { transform: scale(1.08); z-index: 10; }
+    .sensor-tile.green  { background: rgba(0,255,136,0.12); border-color: var(--green);  box-shadow: 0 0 10px rgba(0,255,136,0.25); }
+    .sensor-tile.yellow { background: rgba(255,204,0,0.12);  border-color: var(--yellow); box-shadow: 0 0 10px rgba(255,204,0,0.25); }
+    .sensor-tile.orange { background: rgba(255,119,0,0.12);  border-color: var(--orange); box-shadow: 0 0 10px rgba(255,119,0,0.25); }
+    .sensor-tile.red    { background: rgba(255,51,85,0.14);  border-color: var(--red);    box-shadow: 0 0 10px rgba(255,51,85,0.3); }
+    .sensor-tile .sid {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 9px;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+    .sensor-tile .temp {
+      font-family: 'Orbitron', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.2;
+      margin-top: 2px;
+    }
+    .sensor-tile.green  .temp { color: var(--green); }
+    .sensor-tile.yellow .temp { color: var(--yellow); }
+    .sensor-tile.orange .temp { color: var(--orange); }
+    .sensor-tile.red    .temp { color: var(--red); }
+
+    /* ── Right sidebar ── */
+    .sidebar {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── DLQ Monitor ── */
+    .dlq-count-value {
+      font-family: 'Orbitron', monospace;
+      font-size: 36px;
+      font-weight: 900;
+      color: var(--red);
+      text-shadow: 0 0 20px rgba(255,51,85,0.5);
+      padding: 10px 16px 4px;
+    }
+    .dlq-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 0 16px 12px;
+      letter-spacing: 1px;
+    }
+    .dlq-messages {
+      max-height: 200px;
+      overflow-y: auto;
+      padding: 0 10px 10px;
+    }
+    .dlq-msg {
+      background: rgba(255,51,85,0.07);
+      border: 1px solid rgba(255,51,85,0.2);
+      border-radius: 3px;
+      padding: 7px 10px;
+      margin-bottom: 5px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      line-height: 1.5;
+    }
+    .dlq-msg .dlq-err { color: var(--red); }
+    .dlq-msg .dlq-payload { color: var(--text-muted); word-break: break-all; }
+
+    /* ── Schema chart ── */
+    .chart-container {
+      padding: 12px;
+    }
+    [data-testid="schema-version-chart"] {
+      position: relative;
+      height: 180px;
+    }
+
+    /* ── Stats row ── */
+    .stats-row {
+      grid-column: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .stat-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 14px 16px;
+    }
+    .stat-label {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .stat-value {
+      font-family: 'Orbitron', monospace;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-top: 4px;
+    }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+      z-index: 500;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      border-radius: 6px;
+      width: 620px;
+      max-width: 95vw;
+      max-height: 80vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 40px rgba(0,110,189,0.4);
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 13px;
+      color: var(--accent);
+      letter-spacing: 2px;
+    }
+    .modal-close {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 3px;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 13px;
+    }
+    .modal-close:hover { border-color: var(--red); color: var(--red); }
+    .modal-body { padding: 16px; overflow-y: auto; }
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+    }
+    .history-table th {
+      text-align: left;
+      padding: 6px 10px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      letter-spacing: 1px;
+    }
+    .history-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(26,58,92,0.4);
+      color: var(--text-primary);
+    }
+    .history-table tr:hover td { background: rgba(0,212,255,0.04); }
+
+    /* scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-secondary); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">NEXUS<span> | SMART FACTORY IOT MONITOR</span></div>
+  <div class="header-status">
+    <div class="status-dot"></div>
+    <span style="font-size:12px;color:var(--text-muted);letter-spacing:1px">PIPELINE LIVE</span>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<div class="main-layout">
+
+  <!-- ── Sensor Grid ── -->
+  <div class="panel sensor-grid-panel">
+    <div class="panel-header">
+      <div class="panel-title">Sensor Array</div>
+      <div class="panel-badge">50 NODES</div>
+    </div>
+    <div data-testid="sensor-grid" id="sensor-grid"></div>
+  </div>
+
+  <!-- ── Stats Row ── -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Active Sensors</div>
+      <div class="stat-value" id="stat-active">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Avg Temperature</div>
+      <div class="stat-value" id="stat-avg-temp">–</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Hot Sensors (>40°C)</div>
+      <div class="stat-value" id="stat-hot" style="color:var(--orange)">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Critical (>60°C)</div>
+      <div class="stat-value" id="stat-critical" style="color:var(--red)">0</div>
+    </div>
+  </div>
+
+  <!-- ── Sidebar ── -->
+  <div class="sidebar">
+
+    <!-- DLQ Monitor -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">DLQ Monitor</div>
+      </div>
+      <div data-testid="dlq-message-count" id="dlq-message-count" class="dlq-count-value">0</div>
+      <div class="dlq-subtitle">DEAD LETTER MESSAGES</div>
+      <div class="dlq-messages" id="dlq-messages-list"></div>
+    </div>
+
+    <!-- Schema Version Chart -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Schema Distribution</div>
+      </div>
+      <div class="chart-container">
+        <div data-testid="schema-version-chart">
+          <canvas id="schema-chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="panel">
+      <div class="panel-header"><div class="panel-title">Temperature Legend</div></div>
+      <div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:16px;height:16px;border-radius:2px;background:rgba(0,255,136,0.3);border:1px solid var(--green)"></div>
+          <span style="font-size:13px">Normal &lt; 30°C</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:16px;height:16px;border-radius:2px;background:rgba(255,204,0,0.3);border:1px solid var(--yellow)"></div>
+          <span style="font-size:13px">Warm 30–40°C</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:16px;height:16px;border-radius:2px;background:rgba(255,119,0,0.3);border:1px solid var(--orange)"></div>
+          <span style="font-size:13px">Hot 40–60°C</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:16px;height:16px;border-radius:2px;background:rgba(255,51,85,0.3);border:1px solid var(--red)"></div>
+          <span style="font-size:13px">Critical &gt; 60°C</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+</div><!-- /main-layout -->
+
+<!-- ── Sensor History Modal ── -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">SENSOR HISTORY</div>
+      <button class="modal-close" onclick="closeModal()">✕ CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>TIMESTAMP</th>
+            <th>TEMP (°C)</th>
+            <th>HUMIDITY (%)</th>
+            <th>SCHEMA</th>
+          </tr>
+        </thead>
+        <tbody id="history-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = window.location.origin;
+const WS_URL = (window.location.protocol === 'https:' ? 'wss' : 'ws') +
+               '://' + window.location.host + '/ws';
+const NUM_SENSORS = 50;
+
+let sensorData = {};
+let dlqCount = 0;
+let schemaVersions = { v1: 0, v2: 0, v3: 0 };
+let schemaChart = null;
+
+// ── Clock ──
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Build sensor grid ──
+function buildGrid() {
+  const grid = document.getElementById('sensor-grid');
+  grid.innerHTML = '';
+  for (let i = 1; i <= NUM_SENSORS; i++) {
+    const tile = document.createElement('div');
+    tile.className = 'sensor-tile';
+    tile.setAttribute('data-testid', `sensor-tile-${i}`);
+    tile.setAttribute('data-sensor-id', i);
+    tile.innerHTML = `<div class="sid">${i}</div><div class="temp">–</div>`;
+    tile.addEventListener('click', () => openSensorModal(i));
+    grid.appendChild(tile);
+  }
+}
+
+// ── Temp color class ──
+function tempClass(t) {
+  if (t === null || t === undefined) return '';
+  if (t < 30) return 'green';
+  if (t < 40) return 'yellow';
+  if (t < 60) return 'orange';
+  return 'red';
+}
+
+// ── Update grid tiles ──
+function updateGrid(sensors) {
+  sensors.forEach(s => {
+    const sid = s.sensor_id;
+    const tile = document.querySelector(`[data-sensor-id="${sid}"]`);
+    if (!tile) return;
+    const temp = s.temperature;
+    tile.className = 'sensor-tile ' + tempClass(temp);
+    const tempEl = tile.querySelector('.temp');
+    tempEl.textContent = temp !== null && temp !== undefined ? temp.toFixed(1) + '°' : '–';
+  });
+}
+
+// ── Update stats ──
+function updateStats(sensors) {
+  const active = sensors.filter(s => s.temperature !== null && s.temperature !== undefined);
+  const hot = active.filter(s => s.temperature >= 40 && s.temperature < 60);
+  const critical = active.filter(s => s.temperature >= 60);
+  const avgTemp = active.length
+    ? (active.reduce((a, s) => a + s.temperature, 0) / active.length).toFixed(1) + '°C'
+    : '–';
+  document.getElementById('stat-active').textContent = active.length;
+  document.getElementById('stat-avg-temp').textContent = avgTemp;
+  document.getElementById('stat-hot').textContent = hot.length;
+  document.getElementById('stat-critical').textContent = critical.length;
+}
+
+// ── Update DLQ ──
+function updateDLQ(count, messages) {
+  document.getElementById('dlq-message-count').textContent = count;
+  const list = document.getElementById('dlq-messages-list');
+  list.innerHTML = '';
+  (messages || []).slice(0, 5).forEach(m => {
+    const d = document.createElement('div');
+    d.className = 'dlq-msg';
+    const ts = new Date(m.timestamp).toLocaleTimeString();
+    d.innerHTML = `<div class="dlq-err">[${ts}] ${m.error_class ? m.error_class.split('.').pop() : 'Error'}</div>
+                   <div class="dlq-payload">${(m.payload_preview || '').substring(0, 60)}…</div>`;
+    list.appendChild(d);
+  });
+}
+
+// ── Schema chart ──
+function initSchemaChart() {
+  const ctx = document.getElementById('schema-chart').getContext('2d');
+  schemaChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Schema v1', 'Schema v2', 'Schema v3'],
+      datasets: [{
+        data: [0, 0, 0],
+        backgroundColor: [
+          'rgba(0,212,255,0.5)',
+          'rgba(0,128,255,0.5)',
+          'rgba(0,255,136,0.5)',
+        ],
+        borderColor: [
+          'rgba(0,212,255,1)',
+          'rgba(0,128,255,1)',
+          'rgba(0,255,136,1)',
+        ],
+        borderWidth: 1,
+        borderRadius: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#4a7a9b', font: { family: 'Share Tech Mono', size: 10 } },
+          grid: { color: 'rgba(26,58,92,0.5)' },
+        },
+        y: {
+          ticks: { color: '#4a7a9b', font: { family: 'Share Tech Mono', size: 10 } },
+          grid: { color: 'rgba(26,58,92,0.5)' },
+        }
+      }
+    }
+  });
+}
+
+function updateSchemaChart(versions) {
+  if (!schemaChart) return;
+  schemaChart.data.datasets[0].data = [
+    versions.v1 || 0,
+    versions.v2 || 0,
+    versions.v3 || 0,
+  ];
+  schemaChart.update('none');
+}
+
+// ── Sensor Modal ──
+async function openSensorModal(sensorId) {
+  document.getElementById('modal-title').textContent = `SENSOR #${sensorId} — HISTORY`;
+  document.getElementById('modal').classList.add('active');
+
+  try {
+    const resp = await fetch(`${API}/api/sensors/${sensorId}/history?limit=20`);
+    const history = await resp.json();
+    const tbody = document.getElementById('history-tbody');
+    tbody.innerHTML = '';
+
+    if (!history.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:20px">No data yet</td></tr>';
+      return;
+    }
+
+    [...history].reverse().forEach((r, i) => {
+      const ts = r.timestamp ? new Date(r.timestamp).toLocaleTimeString() : '–';
+      const temp = r.temperature !== null ? r.temperature.toFixed(2) : '–';
+      const hum = r.humidity !== null && r.humidity !== undefined ? r.humidity.toFixed(1) + '%' : '–';
+      const sid = r._schema_id || '–';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${i+1}</td><td>${ts}</td><td style="color:var(--accent)">${temp}</td><td>${hum}</td><td>${sid}</td>`;
+      tbody.appendChild(tr);
+    });
+  } catch (e) {
+    console.error('Error loading history:', e);
+  }
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('active');
+}
+document.getElementById('modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal')) closeModal();
+});
+
+// ── Polling fallback & WebSocket ──
+async function pollData() {
+  try {
+    const [sensorsResp, dlqResp, schemaResp] = await Promise.all([
+      fetch(`${API}/api/sensors`),
+      fetch(`${API}/api/dlq`),
+      fetch(`${API}/api/schema-versions`),
+    ]);
+    const sensors = await sensorsResp.json();
+    const dlq = await dlqResp.json();
+    const schema = await schemaResp.json();
+
+    updateGrid(sensors);
+    updateStats(sensors);
+    updateDLQ(dlq.count, dlq.recent_messages);
+    updateSchemaChart(schema);
+  } catch (e) {
+    console.warn('Poll error:', e);
+  }
+}
+
+function connectWebSocket() {
+  let ws;
+  try {
+    ws = new WebSocket(WS_URL);
+  } catch(e) {
+    console.warn('WS not available, using polling');
+    setInterval(pollData, 3000);
+    return;
+  }
+
+  ws.onopen = () => console.log('WebSocket connected');
+  ws.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      if (data.type === 'update') {
+        const sensors = Object.entries(data.sensors || {}).map(([, v]) => v);
+        // Fill in missing sensors
+        const allSensors = [];
+        for (let i = 1; i <= NUM_SENSORS; i++) {
+          allSensors.push(data.sensors[i] || { sensor_id: i, temperature: null });
+        }
+        updateGrid(allSensors);
+        updateStats(sensors);
+        updateDLQ(data.dlq_count, []);
+        updateSchemaChart(data.schema_versions || {});
+        document.getElementById('dlq-message-count').textContent = data.dlq_count || 0;
+      }
+    } catch(e) {
+      console.error('WS message parse error:', e);
+    }
+  };
+  ws.onclose = () => {
+    console.warn('WS closed, reconnecting in 5s...');
+    setTimeout(connectWebSocket, 5000);
+  };
+  ws.onerror = () => {
+    console.warn('WS error, falling back to polling');
+    setInterval(pollData, 3000);
+  };
+}
+
+// ── Init ──
+buildGrid();
+initSchemaChart();
+pollData();
+setInterval(pollData, 5000);
+connectWebSocket();
+</script>
+</body>
+</html>

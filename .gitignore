@@ -1,0 +1,48 @@
+# Environment variables - NEVER commit
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+venv/
+env/
+.venv/
+
+# Docker
+.docker/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+logs/
+
+# Data volumes (local dev)
+data/
+mosquitto/data/
+
+# Node (if any frontend tooling added)
+node_modules/
+npm-debug.log*
+
+# Test artifacts
+.pytest_cache/
+htmlcov/
+.coverage

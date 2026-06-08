@@ -1,0 +1,6 @@
+fastapi==0.110.0
+uvicorn[standard]==0.29.0
+confluent-kafka==2.3.0
+avro-python3==1.10.2
+requests==2.31.0
+websockets==12.0

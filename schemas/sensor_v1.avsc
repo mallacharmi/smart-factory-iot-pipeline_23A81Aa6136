@@ -1,0 +1,10 @@
+{
+  "type": "record",
+  "name": "SensorReading",
+  "namespace": "com.factory.sensors",
+  "fields": [
+    {"name": "sensor_id", "type": "long"},
+    {"name": "temperature", "type": "double"},
+    {"name": "timestamp", "type": "long", "logicalType": "timestamp-millis"}
+  ]
+}
